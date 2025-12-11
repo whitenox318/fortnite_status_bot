@@ -62,7 +62,6 @@ async def fetch_fortnite_status() -> str:
                 soup = BeautifulSoup(html_content, 'html.parser')
 
                 status_text = None
-                status_classes = None
 
                 fortnite_names = soup.find_all('span', string=lambda t: t and 'Fortnite' in t)
 
@@ -74,20 +73,19 @@ async def fetch_fortnite_status() -> str:
 
                         if status_element:
                             status_text = status_element.text.strip()
-                            status_classes = status_element.get('class')
                             break
 
                 if status_text:
-                    emoji = "🎮"
-                    emoji_status = "🟢"
-                    if status_classes and status_classes[0]:
-                        status_class_lower = status_classes[0].lower()
-                        if 'operational' in status_class_lower:
-                            emoji_status = "🟢"
-                        elif 'degraded' in status_class_lower or 'minor' in status_class_lower:
-                            emoji_status = "🟡"
-                        elif 'down' in status_class_lower or 'major' in status_class_lower:
-                            emoji_status = "🔴"
+                    emoji = None
+                    if 'operational' in status_text.lower():
+                        emoji = "🟢"
+                        logger.info('Status has changed to <operational>')
+                    elif 'under maintenance' in status_text.lower():
+                        emoji = "🟡"
+                        logger.info('Status has changed to <under maintenance>')
+                    elif 'down' in status_text.lower():
+                        emoji = "🔴"
+                        logger.info('Status has changed to <down>')
 
                     incidents = soup.find_all('div', class_='incident')
                     incident_info = ""
@@ -100,8 +98,8 @@ async def fetch_fortnite_status() -> str:
                                 incident_info += f"- **{name_elem.text.strip()}**: `{status_elem.text.strip()}`\n"
 
                     return (
-                        f"{emoji} Статус серверов Fortnite\n"
-                        f"Статус: {emoji_status}{status_text}{emoji_status}\n"
+                        f"🎮 Статус серверов Fortnite\n"
+                        f"Статус: {emoji}{status_text}{emoji}\n"
                         f"Последнее обновление: `{datetime.now().strftime('%H:%M:%S %d.%m.%Y')}`"
                         f"{incident_info}"
                     )
@@ -239,18 +237,6 @@ async def cmd_stop(message: Message) -> None:
     await message.reply("Мониторинг статуса не запущен в этом чате.")
 
 
-async def cmd_chatid(message: Message) -> None:
-    """Обработчик команды /chatid, возвращает ID текущего чата."""
-    chat_id = message.chat.id
-    user_id = message.from_user.id if message.from_user else "Неизвестен"
-
-    await message.reply(
-        f"🗝️ **Информация о чате**\n\n"
-        f"**ID этого чата:** `{chat_id}`\n"
-        f"ID вашего пользователя: `{user_id}`"
-    )
-
-
 # --- Обработчики инлайн-кнопок (FSM) ---
 
 async def process_change_interval_callback(callback: CallbackQuery, state: FSMContext) -> None:
@@ -322,7 +308,7 @@ async def process_new_interval_input(message: Message, state: FSMContext, bot: B
 async def main() -> None:
     """Основная функция для запуска бота."""
     if BOT_TOKEN == "ТОКЕН":
-        logger.error("Пожалуйста, установите BOT_TOKEN в коде или в переменных окружения.")
+        logger.error("Пожалуйста, установите TOKEN в коде или в переменных окружения.")
         return
 
     bot = Bot(token=BOT_TOKEN)
@@ -330,7 +316,6 @@ async def main() -> None:
 
     dp.message.register(cmd_start, F.text == '/start')
     dp.message.register(cmd_stop, F.text == '/stop')
-    dp.message.register(cmd_chatid, F.text == '/chatid')
 
     dp.callback_query.register(process_change_interval_callback, F.data == "change_interval")
     dp.message.register(process_new_interval_input, StatusMonitorStates.waiting_for_new_interval)
